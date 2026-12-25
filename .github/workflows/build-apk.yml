@@ -1,0 +1,71 @@
+name: Build SuaraKita Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'SuaraKita_Android_Capacitor_Project.zip'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Find and extract source ZIP
+        shell: bash
+        run: |
+          ARCHIVE="SuaraKita_Android_Capacitor_Project.zip"
+          if [ ! -f "$ARCHIVE" ]; then
+            echo "File proyek tidak ditemukan di root repository."
+            exit 1
+          fi
+          unzip -q "$ARCHIVE" -d source
+          PROJECT="source/tts_indonesia_app"
+          if [ ! -f "$PROJECT/package.json" ] || [ ! -f "$PROJECT/capacitor.config.json" ]; then
+            echo "Struktur proyek tidak sesuai."
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies and generate Android project
+        shell: bash
+        run: |
+          cd "$PROJECT_DIR"
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        shell: bash
+        run: |
+          cd "$PROJECT_DIR/android"
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SuaraKita-debug-APK
+          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
